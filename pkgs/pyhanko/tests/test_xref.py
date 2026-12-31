@@ -638,17 +638,15 @@ def test_free_unexpected_jump():
         PdfFileReader(BytesIO(fmt_dummy_xrefs(xrefs)))
 
 
-def test_tagged_path_count():
+def test_tagged_usage_count():
     r = PdfFileReader(BytesIO(MINIMAL_TWO_FIELDS_TAGGED))
     r = r.get_historical_resolver(0)
-    r._load_reverse_xref_cache()
-    # The path simplifier should eliminate all (pseudo-)duplicates refs except
+    # Pointers back up the structure tree should be ignored, so all we have is
     # these three:
     #  - one from the AcroForm hierarchy
     #  - one from the pages tree (through /Annots)
     #  - one from the structure tree
-    paths_to = r._indirect_object_access_cache[generic.Reference(7, 0, r)]
-    assert len(paths_to) == 3
+    assert len(r.usage_map.usages_of(generic.Reference(7, 0, r))) == 3
 
 
 def test_trailer_refs():
@@ -1062,6 +1060,21 @@ def test_count_refs_in_hybrid():
         assert len(r.xrefs.get_xref_data(1).explicit_refs_in_revision) == 0
         # ...but the stream content should be counted as well
         assert len(r.xrefs.explicit_refs_in_revision(1)) == 6
+
+
+def test_hybrid_streams_in_update():
+    r = PdfFileReader(BytesIO(MINIMAL_HYBRID))
+    hybrid = r.xrefs.get_xref_data(1).hybrid
+    assert r.xrefs.total_revisions == 2
+    for revision in (0, 1):
+        assert list(r.xrefs.hybrid_streams_in_update(revision)) == [
+            (1, hybrid.meta_info)
+        ]
+
+
+def test_no_hybrid_streams_in_update():
+    r = PdfFileReader(BytesIO(MINIMAL_XREF))
+    assert not list(r.xrefs.hybrid_streams_in_update(0))
 
 
 @pytest.mark.parametrize(
